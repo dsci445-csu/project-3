@@ -83,3 +83,29 @@ ggplot(coef_df, aes(x = estimate, y = term, fill = direction)) +
     fill = NULL
   ) +
   theme_gray()
+cal_df <- test_results %>%
+  mutate(
+    prob_bin = ntile(pred_prob, 10)
+  ) %>%
+  group_by(prob_bin) %>%
+  summarise(
+    n_games      = n(),
+    mean_pred    = mean(pred_prob),
+    actual_rate  = mean(y),
+    .groups = "drop"
+  )
+
+ggplot(cal_df, aes(x = mean_pred, y = actual_rate)) +
+  geom_abline(slope = 1, intercept = 0, color = "darkgrey") +
+  geom_line(color = "lightblue", linewidth = 1.5) +
+  geom_point(aes(size = n_games), color = "black") +
+  scale_x_continuous(limits = c(0, 1), labels = scales::percent) +
+  scale_y_continuous(limits = c(0, 1), labels = scales::percent) +
+  labs(
+    title = "Model Calibration on 2022–2025 NCAA Basketball Tournament Games",
+    subtitle = "(Points closer to the dashed line show better calibrated win probabilities)",
+    x = "Mean Predicted Win Probability of Team1",
+    y = "Actual Win Rate of Team1",
+    size = "Games"
+  ) +
+  theme_gray()
