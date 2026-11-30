@@ -100,4 +100,6 @@ matchups <- tourney %>%
 #Checking
 glimpse(matchups)
 table(matchups$y) #should be ~ 50/50
+dir.create("cleaned_data", showWarnings = FALSE, recursive = TRUE)
 saveRDS(matchups, "cleaned_data/matchups.rds")
+saveRDS(team_profiles, "cleaned_data/team_profiles.rds")
