@@ -30,7 +30,7 @@ ridgeWf
 
 set.seed(42)
 
-ridgeFolds <- vfold_cv(ridgeTrain, v = 10, strata = y)
+ridgeFolds <- group_vfold_cv(ridgeTrain, group = Season, v = 10)
 
 ridgeGrid <- grid_regular(penalty(range = c(-4, 1)), levels = 50)
 
@@ -61,23 +61,4 @@ ridgePreds %>% brier_class(truth = y, .pred_0)
 ridgePreds %>% mn_log_loss(truth = y, .pred_0)
 ridgePreds %>% accuracy(truth = y, estimate = .pred_class)
 
-seedBaseFit <- workflow() %>%
-  add_formula(y ~ diff_seed) %>%
-  add_model(logistic_reg()) %>%
-  fit(data = ridgeTrain)
-
-seedBasePreds <- augment(seedBaseFit, new_data = ridgeTest)
-
-ridgeCompareMetrics <- metric_set(brier_class, mn_log_loss, accuracy)
-
-bind_rows(
-  seedBasePreds %>% mutate(model = "Seed only (baseline)"),
-  ridgePreds    %>% mutate(model = "Ridge (16 stats)")
-) %>%
-  group_by(model) %>%
-  ridgeCompareMetrics(truth = y, .pred_0, estimate = .pred_class) %>%
-  select(model, .metric, .estimate) %>%
-  pivot_wider(names_from = .metric, values_from = .estimate)
-
-# - Ridge: 68.7% accuracy, Brier score 0.203
-# - Seed only: 70.1% accuracy, Brier score 0.197
+# - Ridge: 67.9% accuracy, Brier score 0.203, log loss 0.592
