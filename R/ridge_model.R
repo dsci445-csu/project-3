@@ -30,7 +30,7 @@ ridgeWf
 
 set.seed(42)
 
-ridgeFolds <- group_vfold_cv(ridgeTrain, group = Season, v = 10)
+ridgeFolds <- group_vfold_cv(ridgeTrain, group = Season, v = 5)
 
 ridgeGrid <- grid_regular(penalty(range = c(-4, 1)), levels = 50)
 
