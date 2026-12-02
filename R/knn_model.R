@@ -17,7 +17,7 @@ knnTest  <- knnData %>% filter(Season >= 2022)
 # 10-fold CV split grouped by season
 
 set.seed(42)
-knnFolds <- group_vfold_cv(knnTrain, group = Season, v = 10)
+knnFolds <- group_vfold_cv(knnTrain, group = Season, v = 5)
 
 # Tuning, fitting, and evaluating KNN 
 fit_eval_knn_tm <- function(feature_prefix, model_label) {
