@@ -2,7 +2,7 @@ library(tidymodels)
 library(xgboost)
 library(tidyverse)
 
-set.seed(445)
+set.seed(42)
 
 #load data from data folder
 matchups <- readRDS("cleaned_data/matchups.rds") %>%
