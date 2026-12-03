@@ -1,80 +1,90 @@
 library(tidyverse)
-library(tidymodels)
 library(xgboost)
 
-matchups <- readRDS("cleaned_data/matchups.rds") %>%
-  mutate(y = factor(y, levels = c(1, 0)))
-
+matchups   <- readRDS("cleaned_data/matchups.rds")
 train_data <- matchups %>% filter(Season <= 2021)
 test_data  <- matchups %>% filter(Season >= 2022)
 
-set.seed(445)
-season_folds <- group_vfold_cv(train_data, group = Season, v = 5)
+# Season-grouped 5-fold CV 
+set.seed(42)
+seasons    <- unique(train_data$Season)
+fold_map   <- tibble(Season = seasons, fold = sample(rep(1:5, length.out = length(seasons))))
+fold_ids   <- train_data %>% left_join(fold_map, by = "Season") %>% pull(fold)
+folds_list <- split(seq_len(nrow(train_data)), fold_ids)
 
-# Keep trees shallow and learning rate low to avoid overfitting
-xgb_spec <- boost_tree(
-  trees      = tune(),
-  tree_depth = tune(),
-  learn_rate = 0.03,
-  min_n      = 10
-) %>%
-  set_engine("xgboost", nthread = 1) %>%
-  set_mode("classification")
-
-xgb_grid <- grid_regular(
-  trees(range = c(100, 400)),
-  tree_depth(range = c(2, 3)),
-  levels = c(2, 2)
-)
-
-xgb_metrics <- metric_set(accuracy, brier_class, mn_log_loss)
-
-# Helper to tune, fit, and evaluate each predictor subset
 fit_xgb_subset <- function(feature_regex, subset_name) {
-  rec <- recipe(train_data) %>%
-    update_role(y, new_role = "outcome") %>%
-    update_role(matches(feature_regex), new_role = "predictor")
+  cat("Running:", subset_name, "...\n")
+  cols <- names(train_data) %>% str_subset(feature_regex)
   
-  wf <- workflow() %>%
-    add_recipe(rec) %>%
-    add_model(xgb_spec)
+  dtrain <- xgb.DMatrix(data = as.matrix(train_data[, cols]), label = train_data$y)
+  dtest  <- xgb.DMatrix(data = as.matrix(test_data[, cols]),  label = test_data$y)
   
-  tuned <- tune_grid(
-    wf,
-    resamples = season_folds,
-    grid      = xgb_grid,
-    metrics   = xgb_metrics
+  grid       <- expand_grid(trees = c(100, 400), tree_depth = c(2, 3))
+  best_brier <- Inf
+  best_row   <- grid[1, ]
+  
+  for (i in seq_len(nrow(grid))) {
+    params <- list(
+      objective        = "binary:logistic",
+      max_depth        = grid$tree_depth[i],
+      eta              = 0.03,
+      min_child_weight = 10,
+      nthread          = 1
+    )
+    
+    oof_preds <- rep(NA_real_, nrow(train_data))
+    for (f in seq_along(folds_list)) {
+      val_idx <- folds_list[[f]]
+      tr_idx  <- setdiff(seq_len(nrow(train_data)), val_idx)
+      m <- xgb.train(
+        params  = params,
+        data    = xgb.DMatrix(as.matrix(train_data[tr_idx, cols]), label = train_data$y[tr_idx]),
+        nrounds = grid$trees[i],
+        verbose = 0
+      )
+      oof_preds[val_idx] <- predict(m, xgb.DMatrix(as.matrix(train_data[val_idx, cols])))
+    }
+    
+    cv_brier <- mean((oof_preds - train_data$y)^2)
+    if (cv_brier < best_brier) {
+      best_brier <- cv_brier
+      best_row   <- grid[i, ]
+    }
+  }
+  
+  final_model <- xgb.train(
+    params = list(
+      objective        = "binary:logistic",
+      max_depth        = best_row$tree_depth,
+      eta              = 0.03,
+      min_child_weight = 10,
+      nthread          = 1
+    ),
+    data    = dtrain,
+    nrounds = best_row$trees,
+    verbose = 0
   )
   
-  best_params <- select_best(tuned, metric = "brier_class")
+  probs  <- predict(final_model, dtest)
+  p_clip <- pmin(pmax(probs, 1e-15), 1 - 1e-15)
   
-  final_fit <- wf %>%
-    finalize_workflow(best_params) %>%
-    fit(data = train_data)
+  metrics <- tibble(
+    Model       = "XGBoost",
+    Subset      = subset_name,
+    accuracy    = mean((probs >= 0.5) == test_data$y),
+    brier_class = mean((probs - test_data$y)^2),
+    mn_log_loss = -mean(test_data$y * log(p_clip) + (1 - test_data$y) * log(1 - p_clip))
+  )
   
-  preds <- augment(final_fit, new_data = test_data)
-  
-  scores <- preds %>%
-    xgb_metrics(truth = y, .pred_1, estimate = .pred_class) %>%
-    mutate(Model = "XGBoost", Subset = subset_name) %>%
-    select(Model, Subset, .metric, .estimate)
-  
-  list(metrics = scores, best_params = best_params, fit = final_fit)
+  list(metrics = metrics, best_params = best_row, model = final_model)
 }
 
 res_offense  <- fit_xgb_subset("^diff_off_", "Offense Only")
 res_defense  <- fit_xgb_subset("^diff_def_", "Defense Only")
 res_combined <- fit_xgb_subset("^diff_(off|def)_", "Combined")
 
-results_table <- bind_rows(
-  res_offense$metrics,
-  res_defense$metrics,
-  res_combined$metrics
-) %>%
-  pivot_wider(names_from = .metric, values_from = .estimate)
+results_table <- bind_rows(res_offense$metrics, res_defense$metrics, res_combined$metrics)
+print(results_table)
 
-results_table
-
-# Feature importance from the combined model
-xgb_booster <- extract_fit_engine(res_combined$fit)
-xgb.importance(model = xgb_booster)
+importance_tbl <- xgb.importance(model = res_combined$model)
+print(importance_tbl)
