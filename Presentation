@@ -1,1 +1,33 @@
+---
+title: "March Madness Predictions"
+author: "Daniel, Carol, Zach, Desmond "
+output: ioslides_presentation
+---
 
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE)
+library(tidyverse)
+library(tidymodels)
+```
+
+# Ridge Logistic Regression
+
+##
+
+
+# Lasso Logistic Regression
+
+##
+
+
+# XGBoost Model
+
+##
+
+
+# K-Nearest Neighbors (KNN)
+
+##
+
+# Overall results
+## Test Set Performance (2022–2025)
