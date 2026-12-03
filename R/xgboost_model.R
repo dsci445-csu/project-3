@@ -88,7 +88,7 @@ fit_xgb_subset <- function(feature_regex, subset_name) {
 #running offense only, defense only, and then combined
 res_offense  <- fit_xgb_subset("^diff_off_", "XGBoost: Offense Only")
 res_defense  <- fit_xgb_subset("^diff_def_", "XGBoost: Defense Only")
-res_combined <- fit_xgb_subset("^diff_(off|def)_", "XGBoost: Combined")
+res_combined <- fit_xgb_subset("^diff_", "XGBoost: Combined")
 
 results_table <- bind_rows(res_offense$metrics, res_defense$metrics, res_combined$metrics)
 print(results_table)
