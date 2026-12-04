@@ -63,15 +63,18 @@ fit_eval_knn_tm <- function(feature_prefix, model_label) {
   brier_val   <- knnPreds %>% brier_class(truth = y, .pred_0) %>% pull(.estimate)
   logloss_val <- knnPreds %>% mn_log_loss(truth = y, .pred_0) %>% pull(.estimate)
   acc_val     <- knnPreds %>% accuracy(truth = y, estimate = .pred_class) %>% pull(.estimate)
+  auc_val     <- knnPreds %>% roc_auc(truth = y, .pred_0) %>% pull(.estimate)
   
   list(
     tune_results = knnTune,
+    preds        = knnPreds %>% mutate(Model = model_label),
     summary = tibble(
       Model         = model_label,
       Best_k        = knnBest$neighbors,
       Test_Accuracy = round(acc_val, 3),
       Test_Brier    = round(brier_val, 3),
-      Test_LogLoss  = round(logloss_val, 3)
+      Test_LogLoss  = round(logloss_val, 3),
+      Test_AUC      = round(auc_val, 3)
     )
   )
 }
@@ -110,8 +113,40 @@ p_knn_cv <- ggplot(cv_plot_df, aes(x = neighbors, y = mean, color = Model)) +
 
 print(p_knn_cv)
 
+# This is plotting the Test ROC curves with AUC in the legend for all three models
+roc_plot_df <- bind_rows(
+  knn_off$preds,
+  knn_def$preds,
+  knn_full$preds
+) %>%
+  left_join(
+    knn_comparison %>% mutate(Model_Label = sprintf("%s (AUC = %.3f)", Model, Test_AUC)),
+    by = "Model"
+  ) %>%
+  group_by(Model_Label) %>%
+  roc_curve(truth = y, .pred_0)
+
+p_knn_roc <- ggplot(roc_plot_df, aes(x = 1 - specificity, y = sensitivity, color = Model_Label)) +
+  geom_line(linewidth = 1) +
+  geom_abline(linetype = "dashed", color = "gray60") +
+  coord_equal() +
+  labs(
+    title = "Test Set ROC Curves by Feature Set (2022-2025)",
+    subtitle = "Offense vs. Defense vs. Combined Features at Optimal k",
+    x = "False Positive Rate (1 - Specificity)",
+    y = "True Positive Rate (Sensitivity)",
+    color = "Feature Set & AUC"
+  ) +
+  theme_solarized_2(light = FALSE) +
+  scale_colour_solarized("blue")
+
+print(p_knn_roc)
+
 # Conclusion:
 # Offensive team outperforms defensive across every metric with
 # (+8.6% accuracy, lower Brier score, and lower log loss). Defense Only
 # performs close to random guessing on modern 2022-2025 tournament games. Combining offense,
 # defense, and tournament seed produces the strongest KNN model (70.1% test accuracy).
+# I added an AUC test. On the 2022–2025 test set, combining offense, defense, 
+# and seed produces the best separation between winners and losers
+# with an AUC of 0.734, outperforming offense alone (0.686) and defense alone (0.595).
