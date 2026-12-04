@@ -1,0 +1,10 @@
+---
+title: "March Madness Predictions"
+author: "Daniel, Carol, Zack, Desmond"
+output: pdf_document
+---
+
+# **Lasso**
+
+  While predicting NCAA March Madness the diff_* variables often can lead to over fitting of models due to the inclusion of col-linear or redundant team data. In building this model, I attempted to reduce the amount of over fitting. To do this, I constructed a logistic regression model which was then used in order to fit a LASSO model. The training data is the NCAA March Madness data from the 2003-2021. The test data was the data from 2023-2025. Slightly different from the other models in this project I needed to use a 10 fold cross validation rather than a 5 fold. This was to ensure there was no internal data leakage in games across the same tournament year. Similar to the other models however this cross validation was still done by grouping by season in order to keep consistency.
+  By using coefficients that are extracted at lambda.min, this model isolates any non-zero predictors, that cause a shift in the win log odds of Team1. These coefficients also help us visualize any directional effects on the predicted probabilities in the test set. For the sake of classification accuracy, all out of sample performances of Team1 is evaluated at 0.5 probability. This is done to be able to compare mean predicted win probabilities against actual win rates by Team1 on a calibration of win accuracy plot.
