@@ -30,7 +30,7 @@ ridgeCombinedTune <- tune_grid(
   ridgeCombinedWf,
   resamples = ridgeCombinedFolds,
   grid      = ridgeCombinedGrid,
-  metrics   = metric_set(brier_class, mn_log_loss, accuracy, roc_auc)
+  metrics   = metric_set(brier_class, mn_log_loss, yardstick::accuracy, roc_auc)
 )
 
 ridgeCombinedBest <- select_best(ridgeCombinedTune, metric = "brier_class")
