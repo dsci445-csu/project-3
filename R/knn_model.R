@@ -14,7 +14,7 @@ knnData <- matchups %>%
 knnTrain <- knnData %>% filter(Season <= 2021)
 knnTest  <- knnData %>% filter(Season >= 2022)
 
-# 10-fold CV split grouped by season
+# 5-fold CV split grouped by season
 
 set.seed(42)
 knnFolds <- group_vfold_cv(knnTrain, group = Season, v = 5)
