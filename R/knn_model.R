@@ -105,7 +105,7 @@ p_knn_cv <- ggplot(cv_plot_df, aes(x = neighbors, y = mean, color = Model)) +
   geom_point(size = 1.8) +
   facet_wrap(~ .metric, scales = "free_y") +
   labs(
-    title = "10-Fold CV Performance by Number of Neighbors (k) Grouped by Season",
+    title = "5-Fold CV Performance by Number of Neighbors (k) Grouped by Season",
     subtitle = "Offense vs. Defense vs. Combined Features (2003-2021)",
     x = "Number of Neighbors (k)",
     y = "Cross-Validated Estimate",
