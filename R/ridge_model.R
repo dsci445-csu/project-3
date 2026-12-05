@@ -30,7 +30,7 @@ ridgeCombinedTune <- tune_grid(
   ridgeCombinedWf,
   resamples = ridgeCombinedFolds,
   grid      = ridgeCombinedGrid,
-  metrics   = metric_set(brier_class, mn_log_loss, accuracy)
+  metrics   = metric_set(brier_class, mn_log_loss, accuracy, roc_auc)
 )
 
 ridgeCombinedBest <- select_best(ridgeCombinedTune, metric = "brier_class")
@@ -45,6 +45,8 @@ ridgeCombinedPreds <- augment(ridgeCombinedFinal, new_data = ridgeCombinedTest)
 ridgeCombinedPreds %>% accuracy(truth = y, estimate = .pred_class)
 ridgeCombinedPreds %>% brier_class(truth = y, .pred_0)
 ridgeCombinedPreds %>% mn_log_loss(truth = y, .pred_0)
+ridgeCombinedPreds %>% roc_auc(truth = y, .pred_0)
+
 # Combined: 16 predictors
 # Test accuracy: 67.9%, Brier Score: 0.203, Test Log Loss: 0.592
 
@@ -76,7 +78,7 @@ ridgeOffTune <- tune_grid(
   ridgeOffWf,
   resamples = ridgeOffFolds,
   grid      = ridgeOffGrid,
-  metrics   = metric_set(brier_class, mn_log_loss, accuracy)
+  metrics   = metric_set(brier_class, mn_log_loss, accuracy, roc_auc)
 )
 
 ridgeOffBest <- select_best(ridgeOffTune, metric = "brier_class")
@@ -91,6 +93,7 @@ ridgeOffPreds <- augment(ridgeOffFinal, new_data = ridgeOffTest)
 ridgeOffPreds %>% accuracy(truth = y, estimate = .pred_class)
 ridgeOffPreds %>% brier_class(truth = y, .pred_0)
 ridgeOffPreds %>% mn_log_loss(truth = y, .pred_0)
+ridgeOffPreds %>% roc_auc(truth = y, .pred_0)
 # Offense: 8 predictors
 # Test accuracy: 64.9%, Brier Score: 0.223, Test Log Loss: 0.637
 
@@ -122,7 +125,7 @@ ridgeDefTune <- tune_grid(
   ridgeDefWf,
   resamples = ridgeDefFolds,
   grid      = ridgeDefGrid,
-  metrics   = metric_set(brier_class, mn_log_loss, accuracy)
+  metrics   = metric_set(brier_class, mn_log_loss, accuracy, roc_auc)
 )
 
 ridgeDefBest <- select_best(ridgeDefTune, metric = "brier_class")
@@ -137,5 +140,27 @@ ridgeDefPreds <- augment(ridgeDefFinal, new_data = ridgeDefTest)
 ridgeDefPreds %>% accuracy(truth = y, estimate = .pred_class)
 ridgeDefPreds %>% brier_class(truth = y, .pred_0)
 ridgeDefPreds %>% mn_log_loss(truth = y, .pred_0)
+ridgeDefPreds %>% roc_auc(truth = y, .pred_0)
 # Defense: 7 predictors
 # Test accuracy: 56.7%, Brier Score: 0.243, Test Log Loss: 0.678
+
+
+# 4 ROC Curves
+ridgeRocPlot <- bind_rows(
+  ridgeCombinedPreds %>% roc_curve(truth = y, .pred_0) %>% mutate(Model = "Combined (Off + Def + Seed)"),
+  ridgeOffPreds %>% roc_curve(truth = y, .pred_0) %>% mutate(Model = "Offense Only"),
+  ridgeDefPreds %>% roc_curve(truth = y, .pred_0) %>% mutate(Model = "Defense Only")
+) %>%
+  ggplot(aes(x = 1 - specificity, y = sensitivity, color = Model)) +
+  geom_line(linewidth = 1) +
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed", color = "gray50") +
+  coord_equal() +
+  labs(
+    title = "Ridge Logistic Regression - ROC Curve",
+    x = "1 - Specificity (False Positive Rate)",
+    y = "Sensitivity (True Positive Rate)",
+    color = NULL
+  ) +
+  theme_minimal()
+
+ridgeRocPlot
