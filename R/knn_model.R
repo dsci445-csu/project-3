@@ -47,7 +47,7 @@ fit_eval_knn_tm <- function(feature_prefix, model_label) {
     knnWf,
     resamples = knnFolds,
     grid      = knnGrid,
-    metrics   = metric_set(brier_class, mn_log_loss, accuracy)
+    metrics   = metric_set(brier_class, mn_log_loss, yardstick::accuracy)
   )
   
 # Brier score that helps find the best k
