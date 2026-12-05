@@ -1,7 +1,7 @@
 library(tidyverse)
 library(tidymodels)
 
-matchups <- readRDS("matchups.rds")
+matchups <- readRDS("cleaned_data/matchups.rds")
 
 # 1 Combined Model - All variables
 ridgeCombinedData <- matchups %>%
@@ -46,9 +46,8 @@ ridgeCombinedPreds %>% accuracy(truth = y, estimate = .pred_class)
 ridgeCombinedPreds %>% brier_class(truth = y, .pred_0)
 ridgeCombinedPreds %>% mn_log_loss(truth = y, .pred_0)
 ridgeCombinedPreds %>% roc_auc(truth = y, .pred_0)
-
 # Combined: 16 predictors
-# Test accuracy: 67.9%, Brier Score: 0.203, Test Log Loss: 0.592
+# Test accuracy: 67.9%, Brier Score: 0.203, Test Log Loss: 0.592, AUC: 0.7483
 
 
 # 2 Offense Only Model
@@ -95,7 +94,7 @@ ridgeOffPreds %>% brier_class(truth = y, .pred_0)
 ridgeOffPreds %>% mn_log_loss(truth = y, .pred_0)
 ridgeOffPreds %>% roc_auc(truth = y, .pred_0)
 # Offense: 8 predictors
-# Test accuracy: 64.9%, Brier Score: 0.223, Test Log Loss: 0.637
+# Test accuracy: 64.9%, Brier Score: 0.223, Test Log Loss: 0.637, AUC: 0.6884
 
 
 # 3 Defense Only Model
@@ -142,10 +141,10 @@ ridgeDefPreds %>% brier_class(truth = y, .pred_0)
 ridgeDefPreds %>% mn_log_loss(truth = y, .pred_0)
 ridgeDefPreds %>% roc_auc(truth = y, .pred_0)
 # Defense: 7 predictors
-# Test accuracy: 56.7%, Brier Score: 0.243, Test Log Loss: 0.678
+# Test accuracy: 56.7%, Brier Score: 0.243, Test Log Loss: 0.678, AUC: 0.6221
 
 
-# 4 ROC Curves
+# 4 ROC Curves plot
 ridgeRocPlot <- bind_rows(
   ridgeCombinedPreds %>% roc_curve(truth = y, .pred_0) %>% mutate(Model = "Combined (Off + Def + Seed)"),
   ridgeOffPreds %>% roc_curve(truth = y, .pred_0) %>% mutate(Model = "Offense Only"),
@@ -164,3 +163,27 @@ ridgeRocPlot <- bind_rows(
   theme_minimal()
 
 ridgeRocPlot
+
+
+# 5 Summary table
+ridgeSummary <- function(preds, best, label) {
+  tibble(
+    Model         = label,
+    Best_Lambda   = signif(best$penalty, 3),
+    Test_Accuracy = round(preds %>% accuracy(truth = y, estimate = .pred_class) %>% pull(.estimate), 3),
+    Test_Brier    = round(preds %>% brier_class(truth = y, .pred_0) %>% pull(.estimate), 3),
+    Test_LogLoss  = round(preds %>% mn_log_loss(truth = y, .pred_0) %>% pull(.estimate), 3),
+    Test_AUC      = round(preds %>% roc_auc(truth = y, .pred_0) %>% pull(.estimate), 3)
+  )
+}
+
+ridge_comparison <- bind_rows(
+  ridgeSummary(ridgeOffPreds,      ridgeOffBest,      "Ridge: Offense Only"),
+  ridgeSummary(ridgeDefPreds,      ridgeDefBest,      "Ridge: Defense Only"),
+  ridgeSummary(ridgeCombinedPreds, ridgeCombinedBest, "Ridge: All Features (Off + Def + Seed)")
+)
+print(ridge_comparison)
+
+
+dir.create("outputs", showWarnings = FALSE, recursive = TRUE)
+ggsave("outputs/ridge_roc_curves.png", ridgeRocPlot, width = 8, height = 5, dpi = 300)
