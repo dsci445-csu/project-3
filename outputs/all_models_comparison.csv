@@ -1,0 +1,14 @@
+Rank,Algorithm,Feature_Set,Model,Test_Accuracy,Test_Brier,Test_LogLoss,Test_AUC
+1,XGBoost,All Features (Off + Def + Seed),XGBoost: All Features (Off + Def + Seed),0.701,0.199,0.581,0.757
+2,LASSO,Combined + Seeded,LASSO: Combined + Seeded,0.701,0.202,0.59,0.751
+3,Ridge,All Features (Off + Def + Seed),Ridge: All Features (Off + Def + Seed),0.679,0.203,0.592,0.748
+4,KNN,All Features (Off + Def + Seed),KNN: All Features (Off + Def + Seed),0.701,0.21,0.607,0.734
+5,XGBoost,Offense Only,XGBoost: Offense Only,0.638,0.222,0.635,0.682
+6,Ridge,Offense Only,Ridge: Offense Only,0.649,0.223,0.637,0.688
+7,LASSO,Offense Only,LASSO: Offense Only,0.642,0.223,0.638,0.686
+8,LASSO,Combined,LASSO: Combined,0.634,0.224,0.638,0.689
+9,KNN,Offense Only,KNN: Offense Only,0.638,0.227,0.647,0.686
+10,Ridge,Defense Only,Ridge: Defense Only,0.567,0.243,0.678,0.622
+11,KNN,Defense Only,KNN: Defense Only,0.567,0.244,0.681,0.595
+12,LASSO,Defense Only,LASSO: Defense Only,0.571,0.244,0.681,0.62
+13,XGBoost,Defense Only,XGBoost: Defense Only,0.597,0.246,0.688,0.62
