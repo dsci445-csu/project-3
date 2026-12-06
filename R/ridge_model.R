@@ -77,7 +77,7 @@ ridgeOffTune <- tune_grid(
   ridgeOffWf,
   resamples = ridgeOffFolds,
   grid      = ridgeOffGrid,
-  metrics   = metric_set(brier_class, mn_log_loss, accuracy, roc_auc)
+  metrics   = metric_set(brier_class, mn_log_loss, yardstick::accuracy, roc_auc)
 )
 
 ridgeOffBest <- select_best(ridgeOffTune, metric = "brier_class")
@@ -124,7 +124,7 @@ ridgeDefTune <- tune_grid(
   ridgeDefWf,
   resamples = ridgeDefFolds,
   grid      = ridgeDefGrid,
-  metrics   = metric_set(brier_class, mn_log_loss, accuracy, roc_auc)
+  metrics   = metric_set(brier_class, mn_log_loss, yardstick::accuracy, roc_auc)
 )
 
 ridgeDefBest <- select_best(ridgeDefTune, metric = "brier_class")
