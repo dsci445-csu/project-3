@@ -1,0 +1,252 @@
+---
+title: "Offense vs. Defense in March Madness"
+subtitle: "Predicting NCAA Tournament Matchups (2003–2025)"
+author: "Zack Caufield, Carol Mac Neill, Daniel Ontai, Desmond Ramirez | DSCI 445"
+date: "December 2026"
+output:
+  ioslides_presentation:
+    widescreen: true
+    smaller: true
+---
+
+<style>
+/* Force Solarized Dark background over ioslides default white gradient */
+slides > slide,
+slides > slide.backdrop,
+slides > slide.title-slide {
+  background: #002B36 !important;
+  background-color: #002B36 !important;
+  color: #EEE8D5 !important;
+  font-family: "Helvetica Neue", Arial, sans-serif;
+}
+
+/* Title Slide */
+slides > slide.title-slide {
+  border-top: 8px solid #2AA198;
+}
+slides > slide.title-slide hgroup h1 {
+  color: #2AA198 !important;
+  font-weight: 700;
+}
+slides > slide.title-slide hgroup h2 {
+  color: #268BD2 !important;
+}
+slides > slide.title-slide hgroup p {
+  color: #93A1A1 !important;
+}
+
+/* Slide Headers */
+slides > slide > hgroup h2 {
+  color: #2AA198 !important;
+  border-bottom: 2px solid #073642;
+  padding-bottom: 8px;
+  font-weight: 600;
+}
+
+/* High-contrast Body Text & Bullets */
+slides > slide article,
+slides > slide p,
+slides > slide ul li {
+  color: #FDF6E3 !important;
+  margin-bottom: 10px;
+  line-height: 1.35;
+}
+slides > slide ul li::before {
+  color: #2AA198 !important;
+}
+strong {
+  color: #2AA198 !important;
+}
+code {
+  background-color: #073642 !important;
+  color: #268BD2 !important;
+  padding: 2px 5px;
+  border-radius: 4px;
+}
+
+/* Two-column layout with strict width & height bounds so plots never clip */
+.two-col {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  margin-top: 10px;
+  width: 100%;
+}
+.col-text {
+  flex: 1;
+  min-width: 0;
+}
+.col-plot {
+  flex: 1.15;
+  min-width: 0;
+  text-align: center;
+}
+.col-plot img {
+  max-height: 410px;
+  max-width: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: 6px;
+  border: 1px solid #073642;
+}
+.full-plot {
+  text-align: center;
+  margin-top: 6px;
+}
+.full-plot img {
+  max-height: 465px;
+  max-width: 96%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: 6px;
+}
+
+/* Slide number & footer */
+slides > slide:not(.nobackground):after {
+  color: #93A1A1 !important;
+}
+</style>
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE)
+library(tidyverse)
+library(knitr)
+```
+
+## Motivation & Research Question {.build}
+
+- **The Problem:** Single-elimination tournament with 68 teams on neutral courts creates high upset variance.
+- **Core Modeling Challenges:**
+  - **Multicollinearity:** Box-score stats heavily overlap; unpenalized models produce unstable coefficients.
+  - **Leakage Prevention:** Random CV leaks regular-season team averages across folds.
+  - **Calibration Matters:** Bracket pools require well-calibrated probabilities, not just binary picks.
+- **Research Question:** Do regular-season **offensive** or **defensive** metrics better predict March Madness wins, and how much signal do **tournament seeds** add?
+
+---
+
+## Data & Shared Methodology {.build}
+
+- **Data Source:** Kaggle *March Machine Learning Mania* (2003–2025, excluding 2020; **1,449** games).
+- **16 Head-to-Head Differentials (`Team1 - Team2`):**
+  - **Seed (1):** `diff_seed`
+  - **Offense (8):** PPG, FG%, 3P%, FT%, ORB, AST, TOV, Offensive Efficiency
+  - **Defense (7):** Opponent PPG, Opp FG%, Opp 3P%, DRB, STL, BLK, Personal Fouls
+- **Validation & Evaluation Setup:**
+  - **Train / Test Split:** 2003–2021 (1,181 games) vs. 2022–2025 (268 games)
+  - **Tuning:** Season-grouped cross-validation (`set.seed(42)`) minimizing **Brier Score**
+  - **Metrics:** Brier Score, Log-Loss, ROC-AUC, and Test Accuracy
+
+---
+
+## Ridge Logistic Regression
+
+<div class="two-col">
+<div class="col-text">
+
+- **Approach:** $L_2$ penalty shrinks correlated box-score coefficients toward zero; predictors Z-score normalized and tuned via 5-fold season-grouped CV.
+- **Offense vs. Defense:** Offense achieves **64.9% accuracy** (0.223 Brier) vs. **56.7%** (0.243 Brier) for Defense.
+- **All Features Combined:** Reaches **67.9% accuracy** and **0.203 Brier score** (#3 overall).
+- **Seed Dominance:** Standardized `diff_seed` carries ~3x the weight of any individual stat.
+
+</div>
+<div class="col-plot">
+```{r}
+knitr::include_graphics("outputs/ridge_roc_curves.png")
+```
+</div>
+</div>
+
+---
+
+## Lasso Logistic Regression
+
+<div class="two-col">
+<div class="col-text">
+
+- **Approach:** $L_1$ penalty performs automatic feature selection at `lambda.min`, zeroing out redundant differentials.
+- **Feature Selection:** Retains 4 of 8 offensive stats; adding all 7 defensive stats without seed lowers accuracy (**63.4%** Combined vs. **64.2%** Offense Only).
+- **Combined + Seeded:** Ties for #1 in accuracy (**70.1%**) and ranks **#2 overall** in Brier score (**0.202**).
+
+</div>
+<div class="col-plot">
+```{r}
+knitr::include_graphics("outputs/model_calibration_lasso.png")
+```
+</div>
+</div>
+
+---
+
+## K-Nearest Neighbors (KNN)
+
+<div class="two-col">
+<div class="col-text">
+
+- **Approach:** Euclidean distance on Z-score normalized predictors; neighborhood size $k$ tuned via 5-fold season-grouped CV.
+- **Optimal $k$:** $k = 101$ for Offense/Defense alone (smoothing noise); $k = 61$ with all features.
+- **Offense vs. Defense:** Offense reaches **63.8%** accuracy (0.686 AUC) vs. **56.7%** for Defense (0.595 AUC).
+- **All Features:** Reaches **70.1% accuracy** (0.210 Brier, 0.734 AUC), ranking **#4 overall**.
+
+</div>
+<div class="col-plot">
+```{r}
+knitr::include_graphics("outputs/knn_cv_performance.png")
+```
+</div>
+</div>
+
+---
+
+## XGBoost Classifier
+
+<div class="two-col">
+<div class="col-text">
+
+- **Approach:** Shallow boosted trees ($d \in \{2, 3\}$, $\eta = 0.03$, min node = 10) capturing non-linear offense–defense interactions.
+- **Offense vs. Defense:** Offense Only ranks **#5** (0.222 Brier, 63.8% acc); Defense Only ranks **#13** (0.246 Brier).
+- **#1 Overall Model:** All Features (100 trees, depth 2) sweeps every metric: **0.199 Brier**, **0.581 Log-Loss**, **0.757 AUC**, **70.1% Acc**.
+- **Top Drivers:** `diff_off_ppg` and `diff_def_ppg` drive splits; 3P% adds little signal.
+
+</div>
+<div class="col-plot">
+```{r}
+knitr::include_graphics("outputs/xgb_feature_importance.png")
+```
+</div>
+</div>
+
+---
+
+## Overall Model Comparison (2022–2025 Test Set)
+
+<div class="full-plot">
+```{r}
+knitr::include_graphics("outputs/model_comparison_table.png")
+```
+</div>
+
+---
+
+## Key Takeaways Across All 13 Models {.build}
+
+- **1. Offense Outperforms Defense Everywhere:**
+  - Every Offense-Only model (#5–#9, 63.8%–64.9% accuracy) beat every Defense-Only model (#10–#13, 56.7%–59.7% accuracy).
+  - Scoring directly creates point margin; defensive stops still require offensive conversion.
+- **2. Tournament Seeds Carry Major Signal:**
+  - Adding `diff_seed` lifts accuracy from ~63–65% up to **70.1%** across XGBoost, Lasso, and KNN.
+- **3. Non-Linear Interactions Give XGBoost the Edge:**
+  - While penalized linear models (Lasso #2, Ridge #3) are highly competitive, **XGBoost (#1)** achieves the best probability calibration (0.199 Brier).
+
+---
+
+## Limitations & Future Work {.build}
+
+- **Limitations:**
+  - **Small Sample Size:** ~63–67 games per tournament (1,449 total) restricts model complexity due to high upset variance.
+  - **Pace Bias:** Raw regular-season box scores are not tempo-adjusted, inflating stats for fast-paced teams.
+- **Future Directions:**
+  - **Feature Engineering:** Convert raw stats to possession-adjusted metrics (points scored/allowed per 100 possessions).
+  - **Model Expansion:** Test SVMs (linear & RBF kernels), Random Forests, and stacked ensembles to further improve probability calibration.
