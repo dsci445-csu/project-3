@@ -125,8 +125,6 @@ library(knitr)
   - **Calibration Matters:** Bracket pools require well-calibrated probabilities, not just binary picks.
 - **Research Question:** Do regular-season **offensive** or **defensive** metrics better predict March Madness wins, and how much signal do **tournament seeds** add?
 
----
-
 ## Data & Shared Methodology {.build}
 
 - **Data Source:** Kaggle *March Machine Learning Mania* (2003–2025, excluding 2020; **1,449** games).
@@ -138,8 +136,6 @@ library(knitr)
   - **Train / Test Split:** 2003–2021 (1,181 games) vs. 2022–2025 (268 games)
   - **Tuning:** Season-grouped cross-validation (`set.seed(42)`) minimizing **Brier Score**
   - **Metrics:** Brier Score, Log-Loss, ROC-AUC, and Test Accuracy
-
----
 
 ## Ridge Logistic Regression
 
@@ -159,8 +155,6 @@ knitr::include_graphics("outputs/ridge_roc_curves.png")
 </div>
 </div>
 
----
-
 ## Lasso Logistic Regression
 
 <div class="two-col">
@@ -177,8 +171,6 @@ knitr::include_graphics("outputs/model_calibration_lasso.png")
 ```
 </div>
 </div>
-
----
 
 ## K-Nearest Neighbors (KNN)
 
@@ -198,8 +190,6 @@ knitr::include_graphics("outputs/knn_cv_performance.png")
 </div>
 </div>
 
----
-
 ## XGBoost Classifier
 
 <div class="two-col">
@@ -218,8 +208,6 @@ knitr::include_graphics("outputs/xgb_feature_importance.png")
 </div>
 </div>
 
----
-
 ## Overall Model Comparison (2022–2025 Test Set)
 
 <div class="full-plot">
@@ -227,8 +215,6 @@ knitr::include_graphics("outputs/xgb_feature_importance.png")
 knitr::include_graphics("outputs/model_comparison_table.png")
 ```
 </div>
-
----
 
 ## Key Takeaways Across All 13 Models {.build}
 
@@ -239,8 +225,6 @@ knitr::include_graphics("outputs/model_comparison_table.png")
   - Adding `diff_seed` lifts accuracy from ~63–65% up to **70.1%** across XGBoost, Lasso, and KNN.
 - **3. Non-Linear Interactions Give XGBoost the Edge:**
   - While penalized linear models (Lasso #2, Ridge #3) are highly competitive, **XGBoost (#1)** achieves the best probability calibration (0.199 Brier).
-
----
 
 ## Limitations & Future Work {.build}
 
