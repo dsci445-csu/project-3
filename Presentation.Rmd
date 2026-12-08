@@ -198,6 +198,40 @@ readRDS("cleaned_data/matchups.rds") %>%
 </div>
 </div>
 
+
+## Exploratory Data Analysis
+
+<div style="display: flex; justify-content: space-between; gap: 20px;">
+<div style="flex: 1; text-align: center;">
+
+```{r, out.width="90%"}
+knitr::include_graphics("outputs/eda/1_feature_correlation_heatmap.png")
+```
+
+**Stat Overlap: Correlation Matrix**
+
+**Scoring**, **FG%**, and **Assists** move together ($r \approx 0.65$).
+
+So do **Steals** and **Forced Turnovers** ($r = 0.76$). This overlap is why we used penalized models.
+
+
+</div>
+<div style="flex: 1; text-align: center;">
+
+```{r, out.width="100%"}
+knitr::include_graphics("outputs/eda/4_univariate_signal_ranking.png")
+```
+
+**Winner vs. Loser Separation**
+
+Both offensive and defensive stats appear in the top 5.
+
+**Free-Throw %**, **Opponent 3-point %**, and **Steals** barely separate winners from losers.
+
+</div>
+</div>
+
+
 ## Ridge Logistic Regression
 
 <div class="two-col">
