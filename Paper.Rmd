@@ -119,6 +119,10 @@ To determine if offensive or defensive metrics predict success of NCAA Men's bas
 
 This model evaluated three different feature sets: offense only, defense only, and all features combined (defense, offense, and seed). This isolates which side of the ball contains stronger predictive capabilities. On the 2022--2025 test set, offensive metrics outperform defensive metrics across every evaluation metric. Offense achieved a higher test accuracy (63.8% vs. 56.7%) and a higher test AUC (68.6% vs. 59.5%). Additionally, offense displayed better probability tuning with a lower Brier score and log loss. Defensive evaluation metrics weren't much higher than the probability of a random guess. Undoubtedly, combining all three features---offense, defense, and seed---yielded the strongest classifier overall. However, this project's main focus is comparing the predictive abilities of offensive vs. defensive metrics, so offense takes the win for this K-Nearest Neighbors classifier.
 
+```{r fig-knn-cv, fig.cap="5-fold cross-validation Brier score and accuracy across k (3 to 101) for KNN across Offense Only, Defense Only, and Combined (Offense + Defense + Seed) feature sets on 2003-2021 NCAA Tournament matchups. Source: Kaggle March Machine Learning Mania dataset."}
+include_fig("outputs/knn_cv_performance.png")
+```
+
 ### Ridge
 
 In these NCAA Basketball matchups, regular-season box-score statistics tend to overlap heavily, which can cause standard logistic regression coefficients to become unstable and overfit the training data. To keep all predictors in the model without allowing correlated variables to skew the estimates, a Ridge Logistic Regression model was built using an $L_2$ penalty to shrink the coefficients toward zero (Hoerl & Kennard, 1970). Before fitting, all numeric difference predictors were standardized using Z-score normalization so that variables were on comparable scales. The model was trained on the 2003--2021 tournaments and tuned over 50 penalty values using 5-fold cross-validation, grouped by season, selecting the penalty that minimized the Brier score to keep the predicted win probabilities well calibrated.
