@@ -1,12 +1,13 @@
 ---
 title: "Offense vs. Defense in March Madness"
-subtitle: "Predicting NCAA Tournament Matchups (2003–2025)"
 author: "Zack Caufield, Carol Mac Neill, Daniel Ontai, Desmond Ramirez | DSCI 445"
 date: "December 2026"
 output:
   ioslides_presentation:
     widescreen: true
     smaller: true
+  beamer_presentation: default
+subtitle: Predicting NCAA Tournament Matchups (2003–2025)
 ---
 
 <style>
@@ -108,6 +109,43 @@ code {
 slides > slide:not(.nobackground):after {
   color: #93A1A1 !important;
 }
+
+/* Pipeline & Mini-Table Styling for Data Slide */
+.pipe-step {
+  background-color: #073642;
+  border-left: 4px solid #2AA198;
+  padding: 8px 12px;
+  margin-bottom: 8px;
+  border-radius: 4px;
+  text-align: left;
+  font-size: 0.82em;
+}
+.pipe-arrow {
+  text-align: center;
+  color: #2AA198;
+  font-weight: bold;
+  font-size: 0.9em;
+  margin: -4px 0 4px 0;
+}
+.mini-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.72em;
+  margin-top: 8px;
+}
+.mini-table th {
+  background-color: #073642;
+  color: #2AA198;
+  padding: 5px 6px;
+  border-bottom: 1px solid #2AA198;
+  text-align: center;
+}
+.mini-table td {
+  padding: 5px 6px;
+  border-bottom: 1px solid #073642;
+  color: #FDF6E3;
+  text-align: center;
+}
 </style>
 
 ```{r setup, include=FALSE}
@@ -125,17 +163,40 @@ library(knitr)
   - **Calibration Matters:** Bracket pools require well-calibrated probabilities, not just binary picks.
 - **Research Question:** Do regular-season **offensive** or **defensive** metrics better predict March Madness wins, and how much signal do **tournament seeds** add?
 
-## Data & Shared Methodology {.build}
+## Data & Shared Methodology
 
-- **Data Source:** Kaggle *March Machine Learning Mania* (2003–2025, excluding 2020; **1,449** games).
-- **16 Head-to-Head Differentials (`Team1 - Team2`):**
+<div class="two-col">
+<div class="col-text">
+
+- **Source & Leakage Control:** Joined **4 Kaggle tables** (2003–2025, excl. 2020; **1,449** games), aggregating stats strictly pre-Selection Sunday.
+- **Symmetric Matchups:** Paired opponents as Team 1 vs. Team 2 (`y = 1` if Team 1 wins) so neither column is biased (~50/50 split).
+- **16 Differentials (`Team1 - Team2`):**
   - **Seed (1):** `diff_seed`
-  - **Offense (8):** PPG, FG%, 3P%, FT%, ORB, AST, TOV, Offensive Efficiency
-  - **Defense (7):** Opponent PPG, Opp FG%, Opp 3P%, DRB, STL, BLK, Personal Fouls
-- **Validation & Evaluation Setup:**
-  - **Train / Test Split:** 2003–2021 (1,181 games) vs. 2022–2025 (268 games)
-  - **Tuning:** Season-grouped cross-validation (`set.seed(42)`) minimizing **Brier Score**
-  - **Metrics:** Brier Score, Log-Loss, ROC-AUC, and Test Accuracy
+  - **Offense (7):** PPG, FG%, 3P%, FT%, ORB, AST, TOV
+  - **Defense (8):** Opp PPG, Opp FG%, Opp 3P%, DRB, STL, BLK, Forced TOV, PF
+- **Validation:** Train **2003–2021** (1,181 games), test **2022–2025** (268 games); tuned with 5-fold season-grouped CV (`set.seed(42)`).
+
+</div>
+<div class="col-plot">
+
+<div class="pipe-step"><strong>1. Raw Box Scores:</strong> 100k+ D-I regular-season games (pre-Selection Sunday)</div>
+<div class="pipe-arrow">&darr;</div>
+<div class="pipe-step"><strong>2. Team Profiles:</strong> Season offense &amp; defense averages + NCAA seeds</div>
+<div class="pipe-arrow">&darr;</div>
+<div class="pipe-step"><strong>3. Matchup Differentials:</strong> 1,449 tournament games (<code>Team1 - Team2</code>)</div>
+
+<div class="mini-table">
+```{r}
+readRDS("cleaned_data/matchups.rds") %>%
+  select(Season, Team1, Team2, diff_seed, diff_off_ppg, diff_def_ppg, y) %>%
+  slice(1:3) %>%
+  mutate(across(c(diff_off_ppg, diff_def_ppg), ~ round(.x, 1))) %>%
+  knitr::kable(format = "html")
+```
+</div>
+
+</div>
+</div>
 
 ## Ridge Logistic Regression
 
@@ -195,15 +256,15 @@ knitr::include_graphics("outputs/knn_cv_performance.png")
 <div class="two-col">
 <div class="col-text">
 
-- **Approach:** Shallow boosted trees ($d \in \{2, 3\}$, $\eta = 0.03$, min node = 10) capturing non-linear offense–defense interactions.
-- **Offense vs. Defense:** Offense Only ranks **#5** (0.222 Brier, 63.8% acc); Defense Only ranks **#13** (0.246 Brier).
-- **#1 Overall Model:** All Features (100 trees, depth 2) sweeps every metric: **0.199 Brier**, **0.581 Log-Loss**, **0.757 AUC**, **70.1% Acc**.
-- **Top Drivers:** `diff_off_ppg` and `diff_def_ppg` drive splits; 3P% adds little signal.
+- **Gradient-Boosted Trees:** Sequentially fits shallow trees ($d \in \{2, 3\}$, $\eta = 0.03$, `min_child_weight = 10`) to log-loss gradients, capturing non-linear pairwise interactions (e.g., `diff_seed` $\times$ `diff_off_ppg`) without assuming feature independence.
+- **Offense vs. Defense:** Offense Only achieves **0.222 Brier**, **0.682 AUC**, and **63.8% acc**, outperforming Defense Only (**0.246 Brier**, **0.620 AUC**, **59.7% acc**).
+- **Combined (Off + Def + Seed):** Tuned to $B = 100$ trees ($d = 2$), reaching **0.199 Brier**, **0.581 Log-Loss**, **0.757 AUC**, and **70.1% Acc**.
+- **ROC Separation:** Combined features strictly dominate Offense-Only and Defense-Only curves across all classification thresholds.
 
 </div>
 <div class="col-plot">
 ```{r}
-knitr::include_graphics("outputs/xgb_feature_importance.png")
+knitr::include_graphics("outputs/xgb_roc_curves.png")
 ```
 </div>
 </div>
@@ -218,19 +279,45 @@ knitr::include_graphics("outputs/model_comparison_table.png")
 
 ## Key Takeaways Across All 13 Models {.build}
 
-- **1. Offense Outperforms Defense Everywhere:**
-  - Every Offense-Only model (#5–#9, 63.8%–64.9% accuracy) beat every Defense-Only model (#10–#13, 56.7%–59.7% accuracy).
-  - Scoring directly creates point margin; defensive stops still require offensive conversion.
-- **2. Tournament Seeds Carry Major Signal:**
-  - Adding `diff_seed` lifts accuracy from ~63–65% up to **70.1%** across XGBoost, Lasso, and KNN.
-- **3. Non-Linear Interactions Give XGBoost the Edge:**
-  - While penalized linear models (Lasso #2, Ridge #3) are highly competitive, **XGBoost (#1)** achieves the best probability calibration (0.199 Brier).
+- **1. Offense Outperforms Defense on Standalone Signal:**
+  - Every Offense-Only model (#5–#9, **63.8%–64.9% acc**) beat every Defense-Only model (#10–#13, **56.7%–59.7% acc**, hovering near the **0.250** Brier coin-flip baseline).
+  - **Why:** `diff_off_ppg` has the largest standardized winner–loser separation and directly drives point margin, whereas defensive plays (steals, blocks) carry higher single-game variance and still require offensive conversion.
+- **2. Seeds & Defense Provide Orthogonal Conditioning Signal:**
+  - Adding `diff_seed` lifts accuracy from **~63–65%** to **70.1%** across XGBoost, Lasso, and KNN by capturing schedule strength and committee context missing from raw box scores, while defense adds secondary splits.
+- **3. Bias–Variance Tradeoff Favors Regularized & Shallow Models:**
+  - With $n = 1,181$ high-variance knockout games and smooth, monotonic log-odds shifts, low-variance linear shrinkage (**Lasso #2**, **Ridge #3**) and shallow depth-2 boosted trees (**XGBoost #1**, **0.199 Brier**, **0.757 AUC**) capture additive and pairwise interaction signal without overfitting.
 
-## Limitations & Future Work {.build}
+## Limitations & Future Work
 
-- **Limitations:**
-  - **Small Sample Size:** ~63–67 games per tournament (1,449 total) restricts model complexity due to high upset variance.
-  - **Pace Bias:** Raw regular-season box scores are not tempo-adjusted, inflating stats for fast-paced teams.
-- **Future Directions:**
-  - **Feature Engineering:** Convert raw stats to possession-adjusted metrics (points scored/allowed per 100 possessions).
-  - **Model Expansion:** Test SVMs (linear & RBF kernels), Random Forests, and stacked ensembles to further improve probability calibration.
+<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; margin-top: -6px; margin-bottom: 6px;">
+  <div style="color: #CB4B16; font-weight: 700; font-size: 0.98em;">Methodological Limitations</div>
+  <div style="color: #2AA198; font-weight: 700; font-size: 0.98em;">Future Directions</div>
+</div>
+
+<div style="display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; gap: 8px 18px;">
+
+<div class="pipe-step" style="border-left-color: #CB4B16; padding: 7px 12px; margin: 0; font-size: 0.78em; line-height: 1.22;">
+<strong>1. Small Sample &amp; High Upset Variance:</strong> Only ~63–67 knockout games per season (<strong>1,449 total</strong>; 1,181 train) caps degrees of freedom, requiring $L_1$/$L_2$ shrinkage and shallow trees ($d = 2$) to avoid memorizing bracket noise.
+</div>
+
+<div class="pipe-step" style="border-left-color: #2AA198; padding: 7px 12px; margin: 0; font-size: 0.78em; line-height: 1.22;">
+<strong>1. Possession-Adjusted Efficiency:</strong> Normalize box scores per 100 possessions ($\text{FGA} - \text{OR} + \text{TO} + 0.475\,\text{FTA}$) and add Massey/KenPom strength-of-schedule ratings.
+</div>
+
+<div class="pipe-step" style="border-left-color: #CB4B16; padding: 7px 12px; margin: 0; font-size: 0.78em; line-height: 1.22;">
+<strong>2. Unadjusted Game Tempo:</strong> Raw per-game stats (<code>PPG</code>, <code>Opp PPG</code>) conflate efficiency with pace, inflating offensive volume and penalizing defensive averages for fast-tempo teams.
+</div>
+
+<div class="pipe-step" style="border-left-color: #2AA198; padding: 7px 12px; margin: 0; font-size: 0.78em; line-height: 1.22;">
+<strong>2. Model Expansion &amp; Stacking:</strong> Test <strong>SVMs</strong> (linear &amp; RBF kernels), <strong>Random Forests</strong>, and stacked ensembles blending penalized linear models with boosted trees to push Brier below <strong>0.199</strong>.
+</div>
+
+<div class="pipe-step" style="border-left-color: #CB4B16; padding: 7px 12px; margin: 0; font-size: 0.78em; line-height: 1.22;">
+<strong>3. Static Season Aggregates:</strong> Full-season averages weight early non-conference games equally with late-season form and miss tournament injuries or style matchups.
+</div>
+
+<div class="pipe-step" style="border-left-color: #2AA198; padding: 7px 12px; margin: 0; font-size: 0.78em; line-height: 1.22;">
+<strong>3. Cross-Tournament Replication:</strong> Apply the same pipeline to the <strong>NCAA Women's Tournament</strong> (2010–2025) to test whether offensive dominance holds across brackets.
+</div>
+
+</div>
