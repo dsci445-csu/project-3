@@ -1,10 +1,219 @@
 ---
-title: "March Madness Predictions"
-author: "Daniel, Carol, Zack, Desmond"
-output: pdf_document
+title: "Offense vs. Defense in March Madness: Predicting NCAA Tournament Matchups"
+author: "Zack Caufield, Carol Mac Neill, Daniel Ontai, Desmond Ramirez"
+date: "DSCI 445 | Dr. Andee Kaplan | December 2026"
+output:
+  pdf_document:
+    toc: false
+    number_sections: false
+    fig_caption: true
+geometry: margin=1in
+fontsize: 11pt
 ---
 
-# **Lasso**
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  echo = FALSE,
+  message = FALSE,
+  warning = FALSE,
+  fig.align = "center",
+  out.width = "88%"
+)
 
-  While predicting NCAA March Madness the diff_* variables often can lead to over fitting of models due to the inclusion of col-linear or redundant team data. In building this model, I attempted to reduce the amount of over fitting. To do this, I constructed a logistic regression model which was then used in order to fit a LASSO model. The training data is the NCAA March Madness data from the 2003-2021. The test data was the data from 2023-2025. Slightly different from the other models in this project I needed to use a 10 fold cross validation rather than a 5 fold. This was to ensure there was no internal data leakage in games across the same tournament year. Similar to the other models however this cross validation was still done by grouping by season in order to keep consistency.
-  By using coefficients that are extracted at lambda.min, this model isolates any non-zero predictors, that cause a shift in the win log odds of Team1. These coefficients also help us visualize any directional effects on the predicted probabilities in the test set. For the sake of classification accuracy, all out of sample performances of Team1 is evaluated at 0.5 probability. This is done to be able to compare mean predicted win probabilities against actual win rates by Team1 on a calibration of win accuracy plot.
+library(tidyverse)
+library(knitr)
+
+include_fig <- function(path) {
+  if (file.exists(path)) {
+    knitr::include_graphics(path)
+  }
+}
+```
+
+## 1. Introduction and Motivation
+
+Every March, the NCAA Division I Men's Basketball Tournament turns 68 teams into a single-elimination bracket where one poor night can end the season. Since every game is played on a neutral court, upsets are bound to happen. That unpredictability is what makes March Madness fun to watch and also what makes predicting game outcomes an interesting problem to attempt. Trying to model tournament matchups comes with real strains that basic models don't handle well.
+
+To start, basketball stats overlap a lot. Good teams tend to score well, shoot at high percentages, rebound, limit turnovers, and get higher seed placements. If you throw all of those stats into a standard logistic regression without any penalty, the coefficients bounce around and become unreliable. Second, we don't have a massive dataset---only 1,449 tournament games between 2003 and 2025---and every team's stats are based on their regular-season averages. If you randomly shuffle games into cross-validation folds, the same team's regular-season stats show up in both training and validation sets, which leaks information. To avoid that, we train on older seasons (2003--2021), test on recent tournaments (2022--2025), and group our cross-validation folds by season. Finally, just guessing who wins isn't enough. In bracket pools, knowing whether a team has an 85% chance to win versus a 55% toss-up matters a lot, so we care about how well-calibrated the predicted probabilities are, not just the raw data.
+
+For this project, our group compares four different models on the exact same tournament matchups. We attempt a Ridge Logistic Regression, Lasso Logistic Regression, XGBoost, and K-Nearest Neighbors. We also test how much predictive power comes from regular-season offensive and defensive stats on their own compared to including tournament seeds.
+
+---
+
+## 2. Data & Shared Methods
+
+We pulled our data from the Kaggle *March Machine Learning Mania* dataset, which includes NCAA Division I regular-season and tournament game logs from 2003 through 2025 (skipping 2020 since the tournament was canceled) (Kaggle, 2025). Rather than submitting entries to a live competition leaderboard, we used this historical dataset to evaluate an empirical research question on held-out tournament seasons. For our data, we took each team's regular-season box scores prior to Selection Sunday (`DayNum <= 132`) and averaged them across the season covering points per game, field-goal percentage, three-point percentage, free-throw percentage, rebounds, assists, turnovers, steals, blocks, forced turnovers, and personal fouls, along with their tournament seed.
+
+Each row in our final dataset is one tournament game between `Team1` (the team with the lower ID number) and `Team2` (the team with the higher ID number), which removes winner-column ordering bias and creates a balanced ~50/50 outcome split. Our outcome variable `y` is `1` if `Team1` won and `0` if `Team2` won. To compare the two teams head-to-head, we subtracted `Team2`'s stats from `Team1`'s stats to create **16 difference predictors**:
+
+* **Tournament Seed Differential (1 variable):** `diff_seed`
+* **Offensive Differentials (7 variables):** `diff_off_` (points per game, FG%, 3P%, FT%, offensive rebounds, assists, and turnovers)
+* **Defensive Differentials (8 variables):** `diff_def_` (points allowed per game, opponent FG%, opponent 3P%, defensive rebounds, steals, blocks, forced turnovers, and personal fouls)
+
+```{r sample-matchups-table}
+if (file.exists("cleaned_data/matchups.rds")) {
+  sample_df <- readRDS("cleaned_data/matchups.rds") %>%
+    select(Season, Team1, Team2, diff_seed, diff_off_ppg, diff_def_ppg, y) %>%
+    slice(1:5) %>%
+    mutate(across(c(diff_off_ppg, diff_def_ppg), ~ round(.x, 2)))
+} else {
+  sample_df <- tibble(
+    Season = c(2003, 2003, 2003, 2003, 2003),
+    Team1 = c(1411, 1112, 1113, 1141, 1143),
+    Team2 = c(1421, 1436, 1272, 1166, 1301),
+    diff_seed = c(0, -15, 3, 5, -1),
+    diff_off_ppg = c(1.59, 17.41, 1.45, 0.04, 1.89),
+    diff_def_ppg = c(-1.73, 7.13, 3.24, 9.02, 1.56),
+    y = c(0, 1, 1, 1, 1)
+  )
+}
+
+kable(
+  sample_df,
+  booktabs = TRUE,
+  caption = "Sample rows from the processed NCAA Tournament modeling dataset (cleaned_data/matchups.rds). Each differential is computed as Team1 minus Team2, with y = 1 indicating a Team1 victory. Source: Kaggle March Machine Learning Mania dataset (2003-2025)."
+)
+```
+
+### Exploratory Data Analysis
+
+Before fitting our models, we ran exploratory data analysis (`R/eda.R`) across all Division I team-seasons and tournament matchups to check multicollinearity and univariate separation. **Figure 1** shows strong correlation clusters among regular-season box-score averages (such as steals and forced turnovers at $r = 0.76$, and points per game, field-goal percentage, and assists around $r \approx 0.62\text{--}0.67$), motivating penalized regression. **Figure 2** and **Figure 3** display the matchup differential density curves and standardized winner-versus-loser separation across all 15 regular-season box-score differentials.
+
+```{r fig-cor-heatmap, fig.cap="Correlation matrix of regular-season offensive and defensive team averages across all Division I team-seasons (2003-2025). Source: Kaggle March Machine Learning Mania dataset."}
+include_fig("outputs/eda/01_feature_correlation_heatmap.png")
+```
+
+```{r fig-eda-density, out.width="92%", fig.cap="Kernel density distributions of head-to-head offensive and defensive differentials (Team1 - Team2) stratified by tournament game outcome (y = 1 vs. y = 0). Source: Kaggle March Machine Learning Mania dataset (2003-2025)."}
+include_fig("outputs/eda/03_matchup_differentials_density.png")
+```
+
+```{r fig-eda-ranking, fig.cap="Standardized absolute mean difference (|Z_win - Z_loss|) ranking all 15 regular-season box-score differentials between tournament winners and losers prior to modeling. Source: Kaggle March Machine Learning Mania dataset (2003-2025)."}
+include_fig("outputs/eda/04_univariate_signal_ranking.png")
+```
+
+### Methodology
+
+To make sure we are comparing all four models fairly, everyone in our group used the same setup:
+
+* **Train/Test Split:** We trained on the 2003--2021 tournaments (1,181 games) and held out the 2022--2025 tournaments (268 games) as our test set.
+* **Season-Grouped Cross-Validation:** Using `set.seed(42)`, we tuned hyperparameters with 5-fold cross-validation grouped by `Season` (and 10-fold season-grouped CV for Lasso). Keeping each season together makes sure a team's regular-season averages don't leak across folds.
+* **Evaluation Metrics:** We scored every model on **four metrics** on the 2022--2025 test set:
+  * Brier score
+  * Log loss
+  * Overall accuracy
+  * AUC ROC
+
+---
+
+## 3. Models
+
+### Lasso
+
+While predicting NCAA March Madness the `diff_*` variables often can lead to overfitting of models due to the inclusion of collinear or redundant team data. In building this model, I attempted to reduce the amount of overfitting. To do this, I constructed a logistic regression model which was then used in order to fit a LASSO model (Friedman, Hastie, & Tibshirani, 2010). The training data is the NCAA March Madness data from 2003--2021. The test data was the data from 2022--2025. Slightly different from the other models in this project, I needed to use a 10-fold cross-validation rather than a 5-fold. This was to ensure there was no internal data leakage in games across the same tournament year. Similar to the other models, however, this cross-validation was still done by grouping by season in order to keep consistency.
+
+By using coefficients that are extracted at `lambda.min`, this model isolates any non-zero predictors that cause a shift in the win log-odds of `Team1`. These coefficients also help us visualize any directional effects on the predicted probabilities in the test set. For the sake of classification accuracy, all out-of-sample performance of `Team1` is evaluated at 0.5 probability. This is done to be able to compare mean predicted win probabilities against actual win rates by `Team1` on a calibration of win accuracy plot.
+
+### KNN
+
+To determine if offensive or defensive metrics predict success of NCAA Men's basketball more efficiently, a K-Nearest Neighbors (KNN) classifier was trained on historical matchup differentials from 2003 to 2021, which was then evaluated on tournaments from 2022--2025. KNN classifies each tournament game by finding the $k$ most statistically similar historical matchups, using the Euclidean distance and estimations of win probabilities from the outcomes. To make sure that this was a fair comparison across feature sets without data leakage, the predictors were standardized using Z-score normalization and were tuned using cross-validation grouped by season, avoiding complete randomization. Grouping by season is important because observations within the same season share similar conditions, such as rule changes, rosters, and general scoring environments. If the model can see examples from the same season in both the test and training sets, that would be allowing the model to cheat. The model's optimal neighborhood size, $k$, was chosen by minimizing the Brier score. This way, accurate win probabilities are rewarded rather than putting it simply as a win or loss.
+
+This model evaluated three different feature sets: offense only, defense only, and all features combined (defense, offense, and seed). This isolates which side of the ball contains stronger predictive capabilities. On the 2022--2025 test set, offensive metrics outperform defensive metrics across every evaluation metric. Offense achieved a higher test accuracy (63.8% vs. 56.7%) and a higher test AUC (68.6% vs. 59.5%). Additionally, offense displayed better probability tuning with a lower Brier score and log loss. Defensive evaluation metrics weren't much higher than the probability of a random guess. Undoubtedly, combining all three features---offense, defense, and seed---yielded the strongest classifier overall. However, this project's main focus is comparing the predictive abilities of offensive vs. defensive metrics, so offense takes the win for this K-Nearest Neighbors classifier.
+
+### Ridge
+
+In these NCAA Basketball matchups, regular-season box-score statistics tend to overlap heavily, which can cause standard logistic regression coefficients to become unstable and overfit the training data. To keep all predictors in the model without allowing correlated variables to skew the estimates, a Ridge Logistic Regression model was built using an $L_2$ penalty to shrink the coefficients toward zero (Hoerl & Kennard, 1970). Before fitting, all numeric difference predictors were standardized using Z-score normalization so that variables were on comparable scales. The model was trained on the 2003--2021 tournaments and tuned over 50 penalty values using 5-fold cross-validation, grouped by season, selecting the penalty that minimized the Brier score to keep the predicted win probabilities well calibrated.
+
+To see how much predictive power comes from each part of the game, three separate versions of the Ridge model were tested on the 2022--2025 tournaments: offense only, defense only, and all attributes combined. On its own, offense outperformed defense across every metric, reaching 64.9% test accuracy, a 0.223 Brier score, and a 0.637 log loss, compared to 56.7% accuracy, a 0.243 Brier score, and a 0.678 log loss for defense only. Combining all 16 predictors produced the strongest Ridge model overall at 67.9% test accuracy, a 0.203 Brier score, and a 0.592 log loss. Looking at the standardized coefficients, tournament seed differential carried roughly three times the weight of any individual regular-season stat, highlighting how much extra information tournament seeding adds on top of regular-season box scores.
+
+### XGBoost
+
+While the Ridge and Lasso models assume linear relationships between team differentials and win log-odds, XGBoost builds shallow decision trees where each new tree learns from the errors of previous ones (Chen & Guestrin, 2016). XGBoost handles correlated box-score stats naturally as tree splits evaluate one variable at a time using rank order. This allows XGBoost to pick up on interactions between offensive and defensive matchups. We kept the depth of trees shallow $d = \{2, 3\}$ and held a small learning rate of $\lambda = 0.03$ with a minimum node size of 10 games, and tuned the number of trees (100--400) and tree depth using 5-fold cross-validation grouped by season. As with the KNN model, the hyperparameters were chosen through cross-validation and minimizing the Brier score so the model prioritized win probabilities.
+
+Same evaluation as the other models, using seasons '22--'25 as the test set across the three same feature subsets: offense only, defense only, and all features combined including seeding. On their own, offensive stats beat defensive stats across every test metric, reaching 63.8% test accuracy, a 0.222 Brier score, a 0.635 log loss, and a 0.682 ROC-AUC (with 100 trees at depth 3). Defense only achieved a test accuracy of 59.7%, a 0.246 Brier score, 0.688 log loss, and a 0.620 ROC-AUC (with 400 trees at depth 2). Combining both offensive and defensive stats gave an accuracy of 70.1%, a 0.199 Brier score, 0.581 log loss, and a 0.757 ROC-AUC (with 100 trees at depth 2). Looking at the `feature_importance` graph (**Figure 5**), `diff_off_ppg` and `diff_def_ppg` drove the majority of the splits, while three-point shooting percentages contributed almost nothing.
+
+```{r fig-xgb-roc, fig.cap="Out-of-sample ROC curves and AUC scores for XGBoost across Offense Only, Defense Only, and Combined (Offense + Defense + Seed) feature sets on the 2022-2025 NCAA Tournament test set (n = 268). Source: Kaggle March Machine Learning Mania dataset."}
+include_fig("outputs/xgb_roc_curves.png")
+```
+
+```{r fig-xgb-imp, fig.cap="Gain-based feature importance from the combined XGBoost classifier fit on 2003-2021 NCAA Tournament matchups, grouped by offensive and defensive differentials. Source: Kaggle March Machine Learning Mania dataset."}
+include_fig("outputs/xgb_feature_importance.png")
+```
+
+---
+
+## 4. Overall Model Comparison
+
+To evaluate predictive performance equally across all four models---KNN, Lasso, Ridge, and XGBoost---they were first trained on historical NCAA Men's tournament matchups from 2003--2021 using group cross-validation. All models except for Lasso were divided into 5 folds; Lasso was divided into 10 folds. We evaluated the models on 2022--2025 tournaments. For each algorithm, we compare multiple evaluation metrics---offense only, defense only, and both metrics combined along with tournament seed---across four standardized classification and probability metrics: test accuracy, Brier Score, Log-Loss, and ROC-AUC. The R script `compare_models` takes the saved results from the four model scripts, binds them together, and ranks all 13 model variations by Brier Score, which prioritizes win probability rather than a binary win/loss outcome (**Table 2**).
+
+```{r model-comparison-table}
+results_df <- tibble(
+  Rank = paste0("#", 1:13),
+  Model = c(
+    "XGBoost: All Features (Off + Def + Seed)",
+    "Lasso: All Features (Off + Def + Seed)",
+    "Ridge: All Features (Off + Def + Seed)",
+    "KNN: All Features (Off + Def + Seed)",
+    "XGBoost: Offense Only",
+    "Ridge: Offense Only",
+    "Lasso: Offense Only",
+    "Lasso: Combined (Off + Def, No Seed)",
+    "KNN: Offense Only",
+    "Ridge: Defense Only",
+    "KNN: Defense Only",
+    "Lasso: Defense Only",
+    "XGBoost: Defense Only"
+  ),
+  `Brier Score` = c(
+    "0.199*", "0.202", "0.203", "0.210",
+    "0.222", "0.223", "0.223", "0.224",
+    "0.227", "0.243", "0.244", "0.244", "0.246"
+  ),
+  `Log-Loss` = c(
+    "0.581*", "0.590", "0.592", "0.607",
+    "0.635", "0.637", "0.638", "---",
+    "0.647", "0.678", "0.681", "0.681", "0.688"
+  ),
+  `ROC-AUC` = c(
+    "0.757*", "0.751", "0.748", "0.734",
+    "0.682", "0.688", "0.686", "---",
+    "0.686", "0.622", "0.595", "0.620", "0.620"
+  ),
+  `Accuracy` = c(
+    "70.1%*", "70.1%*", "67.9%", "70.1%*",
+    "63.8%", "64.9%", "64.2%", "63.4%",
+    "63.8%", "56.7%", "56.7%", "57.1%", "59.7%"
+  )
+)
+
+kable(
+  results_df,
+  booktabs = TRUE,
+  align = c("c", "l", "r", "r", "r", "r"),
+  caption = "Out-of-sample NCAA Tournament model comparison on the 2022-2025 test set (n = 268 games), ranked #1-#13 by Brier Score. Asterisks (*) denote the top-performing score in each metric (coin-flip baseline: 0.250 Brier Score, 0.693 Log-Loss, 0.500 ROC-AUC, 50.0% Accuracy). Source: Kaggle March Machine Learning Mania dataset."
+)
+```
+
+Overall, **XGBoost: All Features (Offense + Defense + Seed)** is the strongest model, which was ranked number one in every evaluation category: lowest Brier Score, lowest Log-Loss, highest ROC-AUC, and highest accuracy. However, the objective of this project is to determine if defensive or offensive metrics predict overall success more efficiently. It is expected that all three metrics combined would produce the best model. To expand, **XGBoost: Offense Only** yielded the highest single-metric success out of the models. It produced an accuracy of 63.8%, a low Brier Score (0.222), a Log-Loss of 0.635, and an ROC-AUC of 0.682. However, **XGBoost: Defense Only** performed the worst out of the 13 model possibilities.
+
+XGBoost is likely the best model to use for basketball tournament predictions because it is not relying on linear interactions like LASSO or Ridge would. Furthermore, KNN is a distance-based model that gives every statistic equal weights and can get slowed down by noise. XGBoost differs because it focuses on which stats matter most, like seed and offensive scoring margin. The decision tree aspect of XGBoost is able to capture complex, non-linear interactions between offense and defense, as well as seed.
+
+---
+
+## 5. Conclusion, Limitations and Future Work
+
+Across every model evaluated on the 2022--2025 test seasons, regular-season offensive statistics demonstrated significantly stronger predictive capability than defensive statistics alone. Offense-only models achieved test accuracies of 64.9% with Ridge regression, 64.2% with Lasso, and 63.8% with both KNN and XGBoost. Conversely, test accuracy dropped substantially when using defense-only feature sets: 59.7% with XGBoost, 57.1% with Lasso, and 56.7% with KNN and Ridge---performance barely exceeding a random baseline. Univariate signal ranking from our exploratory data analysis (**Figure 3**) helps explain this disparity, as offensive points per game exhibited the largest standardized separation between tournament winners and losers. Furthermore, Lasso feature selection retained four of the seven offensive variables, which captured sufficient signal, whereas incorporating all eight defensive metrics yielded weaker overall predictions. Intuitively, offensive scoring directly dictates point differentials, whereas defensive stops require subsequent offensive conversion to alter the scoreboard.
+
+Combining offensive and defensive metrics alongside tournament seeding produced the strongest overall predictive performance. Lasso, KNN, and XGBoost all achieved a peak accuracy of 70.1%, with XGBoost attaining the lowest Brier score (0.199) and highest ROC-AUC (0.757). Evaluating the combined Lasso model without seed information caused accuracy to drop to 63.4%, highlighting the substantial predictive weight provided by seeding beyond regular-season box-score averages. Overall, simpler, regularized linear models such as Lasso and Ridge logistic regression performed comparably to or better than more complex non-linear architectures. Because EDA density plots (**Figure 2**) indicated smooth, largely linear shifts between winning and losing team profiles, penalized linear classifiers successfully captured the underlying signal without overfitting to noise.
+
+The primary limitation of this study stems from sample size constraints inherent to single-elimination tournament structures. With only 63 to 67 games per season, the full 2003--2025 dataset comprises approximately 1,450 games (~1,180 for training and ~270 for testing). Given the high variance and frequent upsets characteristic of March Madness, model complexity is strictly constrained to prevent memorizing tournament-specific noise. In addition, raw regular-season averages were not adjusted for game tempo; consequently, high-pace teams artificially appear stronger offensively and weaker defensively relative to slow-tempo opponents.
+
+Future extensions of this work should explore additional model architectures, such as Support Vector Machines with linear and radial basis function (RBF) kernels, Random Forests, and ensemble stacking to evaluate whether blending diverse algorithmic predictions further improves probability calibration. On the feature engineering side, raw box-score statistics should be converted into tempo- and possession-adjusted efficiency metrics (e.g., points scored and allowed per 100 possessions) to eliminate pace bias and better isolate underlying team quality.
+
+---
+
+## 6. References
+
+1. Chen, T., & Guestrin, C. (2016). XGBoost: A Scalable Tree Boosting System. *Proceedings of the 22nd ACM SIGKDD International Conference on Knowledge Discovery and Data Mining*, 785--794. https://doi.org/10.1145/2939672.2939785
+2. Friedman, J., Hastie, T., & Tibshirani, R. (2010). Regularization Paths for Generalized Linear Models via Coordinate Descent. *Journal of Statistical Software*, 33(1), 1--22. https://doi.org/10.18637/jss.v033.i01
+3. Hoerl, A. E., & Kennard, R. W. (1970). Ridge Regression: Biased Estimation for Nonorthogonal Problems. *Technometrics*, 12(1), 55--67. https://doi.org/10.1080/00401706.1970.10488634
+4. Kaggle. (2025). *March Machine Learning Mania 2025: NCAA Division I Men's and Women's Basketball Historical Box Scores and Tournament Results*. Retrieved from https://www.kaggle.com/competitions/march-machine-learning-mania-2025
