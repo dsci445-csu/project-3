@@ -156,12 +156,13 @@ library(knitr)
 
 ## Motivation & Research Question {.build}
 
+- **Research Question:** Do regular-season **offensive** or **defensive** metrics better predict March Madness wins, and how much signal do **tournament seeds** add?
 - **The Problem:** Single-elimination tournament with 68 teams on neutral courts creates high upset variance.
 - **Core Modeling Challenges:**
   - **Multicollinearity:** Box-score stats heavily overlap; unpenalized models produce unstable coefficients.
   - **Leakage Prevention:** Random CV leaks regular-season team averages across folds.
   - **Calibration Matters:** Bracket pools require well-calibrated probabilities, not just binary picks.
-- **Research Question:** Do regular-season **offensive** or **defensive** metrics better predict March Madness wins, and how much signal do **tournament seeds** add?
+
 
 ## Data & Shared Methodology
 
