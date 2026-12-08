@@ -156,6 +156,8 @@ library(knitr)
 
 ## Motivation & Research Question {.build}
 
+- **Motivation:** Every March, 68 teams enter a single-elimination tournament on neutral courts where one bad shooting night ends a season. This is fun for fans to watch, but hard for models to predict. 
+
 - **Research Question:** Do regular-season **offensive** or **defensive** metrics better predict March Madness wins, and how much signal do **tournament seeds** add?
 - **The Problem:** Single-elimination tournament with 68 teams on neutral courts creates high upset variance.
 - **Core Modeling Challenges:**
