@@ -111,10 +111,10 @@ To make sure we are comparing all four models fairly, everyone in our group used
 * **Train/Test Split:** We trained on the 2003--2021 tournaments (1,181 games) and held out the 2022--2025 tournaments (268 games) as our test set.
 * **Season-Grouped Cross-Validation:** Using `set.seed(42)`, we tuned hyperparameters with 5-fold cross-validation grouped by `Season` (and 10-fold season-grouped CV for Lasso). Keeping each season together makes sure a team's regular-season averages don't leak across folds.
 * **Evaluation Metrics:** We scored every model on **four metrics** on the 2022--2025 test set:
-  * Brier score: Measures the mean squared difference between predicted win probabilities and actual outcomes ($0$ is perfect; $0.250$ is a coin flip)
-  * Log loss: Penalizes confident wrong predictions heavily on a logarithmic scale
-  * AUC ROC: Measures How well a model separates winners from losers across all probability thresholds ($0.500$ is random guessing)
-  * Overall accuracy: The percentage of games predicted correctly using a $0.50$ probability cutoff
+  **Brier score:** Measures the mean squared difference between predicted win probabilities and actual outcomes ($0$ is perfect; $0.250$ is a coin flip)
+  **Log loss:** Penalizes confident wrong predictions heavily on a logarithmic scale
+  **AUC ROC:** Measures How well a model separates winners from losers across all probability thresholds ($0.500$ is random guessing)
+  **Overall accuracy:** The percentage of games predicted correctly using a $0.50$ probability cutoff
 
 
 ---
