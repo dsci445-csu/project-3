@@ -1,6 +1,7 @@
 # Offense vs. Defense in March Madness: Predicting NCAA Tournament Matchups
 
 **Course:** DSCI 445 — Statistical Machine Learning (Colorado State University)  
+**Instructor:** Dr. Andee Kaplan  
 **Authors:** Zack Caufield, Carol Mac Neill, Daniel Ontai, Desmond Ramirez  
 
 ---
@@ -11,7 +12,7 @@ Every March, 68 NCAA Division I Men's Basketball teams enter a single-eliminatio
 
 > **Do regular-season offensive statistics or defensive statistics better predict NCAA Tournament game outcomes—and how much does combining both with tournament seeding improve win-probability calibration?**
 
-Because basketball box-score statistics are heavily correlated and tournament games are limited (~1,449 games from 2003–2025), we evaluate four distinct model families under a strict season-grouped validation pipeline:
+Because basketball box-score statistics are heavily correlated and tournament games are limited (1,449 games from 2003–2025), we evaluate four distinct model families under a strict season-grouped validation pipeline:
 1. **Lasso Logistic Regression** ($L_1$ feature selection)
 2. **Ridge Logistic Regression** ($L_2$ coefficient shrinkage)
 3. **K-Nearest Neighbors (KNN)** (distance-based matchup similarity)
@@ -23,21 +24,37 @@ Because basketball box-score statistics are heavily correlated and tournament ga
 
 ```text
 DSCI 445 Project/
-├── kaggle_data/              # Raw Kaggle CSVs (gitignored due to file size; optional if using cleaned_data/)
-├── cleaned_data/             # Tracked processed datasets ready for EDA & modeling
-│   ├── team_profiles.rds     # Season-level offensive & defensive averages per team (2003–2025)
-│   └── matchups.rds          # Head-to-head NCAA tournament games with Team1 - Team2 differentials
-├── R/                        # Modular pipeline scripts
-│   ├── 1_preparedata.R       # Ingests raw Kaggle CSVs, joins tables, and builds .rds datasets
-│   ├── eda.R                 # Generates correlation heatmaps, boxplots, and univariate signal plots
-│   ├── lasso_model.R         # Tunes and evaluates Lasso Logistic Regression
-│   ├── ridge_model.R         # Tunes and evaluates Ridge Logistic Regression
-│   ├── knn_model.R           # Tunes and evaluates K-Nearest Neighbors
-│   └── xgboost_model.R       # Tunes and evaluates XGBoost + ROC/feature importance plots
-├── outputs/                  # Saved figures, ROC curves, CV tuning plots, and summary tables
-│   └── eda/                  # Exploratory Data Analysis PNGs (01–04)
-├── run_all.R                 # Master one-click script to reproduce the full pipeline
-└── README.md                 # Project documentation and reproduction instructions
+├── kaggle_data/                          # Raw Kaggle CSVs (gitignored due to size; optional if using cleaned_data/)
+├── cleaned_data/                         # Tracked processed datasets ready for EDA & modeling
+│   ├── team_profiles.rds                 # Season-level offensive & defensive averages per team (2003–2025)
+│   └── matchups.rds                      # Head-to-head NCAA tournament games with Team1 - Team2 differentials
+├── R/                                    # Modular pipeline scripts
+│   ├── 1_preparedata.R                   # Ingests raw Kaggle CSVs, joins tables, and builds .rds datasets
+│   ├── eda.R                             # Generates correlation heatmaps, boxplots, density & signal plots
+│   ├── lasso_model.R                     # Tunes and evaluates Lasso Logistic Regression
+│   ├── ridge_model.R                     # Tunes and evaluates Ridge Logistic Regression
+│   ├── knn_model.R                       # Tunes and evaluates K-Nearest Neighbors
+│   └── xgboost_model.R                   # Tunes and evaluates XGBoost + ROC/feature importance plots
+├── outputs/                              # Saved figures, ROC curves, CV tuning plots, and model tables
+│   ├── eda/                              # Exploratory Data Analysis PNGs
+│   │   ├── 1_feature_correlation_heatmap.png
+│   │   ├── 2_tourney_vs_nontourney_boxplots.png
+│   │   ├── 3_matchup_differentials_density.png
+│   │   └── 4_univariate_signal_ranking.png
+│   ├── knn_cv_performance.png
+│   ├── knn_roc_curve.png
+│   ├── lasso_with_log_reg_plot.png
+│   ├── model_calibration_lasso.png
+│   ├── ridge_roc_curves.png
+│   ├── xgb_cv_tuning.png
+│   ├── xgb_feature_importance.png
+│   └── xgb_roc_curves.png
+├── Paper.Rmd                             # Reproducible R Markdown written report source
+├── Paper.pdf                             # Compiled final written report
+├── Presentation.Rmd                      # Reproducible R Markdown ioslides presentation source
+├── Presentation.html                     # Compiled final slide deck
+├── run_all.R                             # Master one-command script to reproduce the full pipeline
+└── README.md                             # Project documentation and reproduction instructions
 ```
 
 ---
@@ -61,7 +78,7 @@ Out of the 35+ competition files, our pipeline ingests and joins **4 core tables
 1. **Stage 1 — `cleaned_data/team_profiles.rds` (1 row per Team-Season):**
    * Unpivots every regular-season game (`DayNum <= 132`, strictly prior to Selection Sunday to prevent data leakage) into two team-game rows: one for the winning team and one for the losing team.
    * Separates **Offense** (what the team itself scored/recorded) from **Defense** (what the team allowed opponents to score/shoot plus steals, blocks, forced turnovers, and fouls).
-   * Aggregates regular-season averages and shooting percentages per `(Season, TeamID)` and left-joins `MTeams.csv` and `MNCAATourneySeeds.csv`.
+   * Aggregates regular-season averages and shooting percentages per `(Season, TeamID)` across all ~350+ Division I programs and left-joins `MTeams.csv` and `MNCAATourneySeeds.csv`.
 2. **Stage 2 — `cleaned_data/matchups.rds` (1 row per NCAA Tournament Game, 1,449 total games):**
    * **Eliminating Winner Bias:** In Kaggle's raw tournament file, the winning team is always listed in `WTeamID`. To create a valid binary classification target, we assign `Team1 = pmin(WTeamID, LTeamID)` (lower numeric ID) and `Team2 = pmax(WTeamID, LTeamID)` (higher numeric ID), setting `y = 1` if `Team1` won and `y = 0` if `Team2` won (~50/50 split).
    * **Head-to-Head Differentials:** Joins `team_profiles` onto both `Team1` (`_1`) and `Team2` (`_2`) and subtracts Team 2's season averages from Team 1's (`Team1 - Team2`) to create **16 differential predictors**.
@@ -123,50 +140,57 @@ Each row represents one NCAA Tournament game with `Team1` (lower `TeamID`) vs. `
 
 ---
 
-## 5. Shared Validation & Evaluation Protocol
+## 5. Shared Validation & Key Findings
 
-To guarantee an apples-to-apples comparison across all four algorithms:
+### Validation Protocol
 * **Temporal Train/Test Split:** Trained on **2003–2021** tournaments (1,181 games) and evaluated once on held-out **2022–2025** tournaments (268 games).
 * **Season-Grouped Cross-Validation:** Uses `set.seed(42)` with cross-validation grouped by `Season` (5 folds for Ridge, KNN, and XGBoost; 10 folds for Lasso) so a team's regular-season averages never leak across training and validation folds.
 * **Three Feature Subsets Tested:**
   1. **Offense Only:** `diff_off_*` (7 predictors)
   2. **Defense Only:** `diff_def_*` (8 predictors)
-  3. **All Features (Off + Def + Seed):** `diff_*` (16 predictors)
-* **Evaluation Metrics (2022–2025 Test Set):**
-  * **Test Accuracy** ($\uparrow$ higher is better)
-  * **Brier Score** ($\downarrow$ lower is better; primary tuning metric for probability calibration)
-  * **Log-Loss** ($\downarrow$ lower is better; penalizes overconfident wrong predictions)
-  * **ROC-AUC** ($\uparrow$ higher is better; threshold-free discrimination)
+  3. **All Features (Off + Def + Seed):** `diff_*` (16 predictors; Lasso also evaluates an unseeded 15-feature `Combined` subset)
+
+### 2022–2025 Out-of-Sample Summary
+
+| Model Family | Feature Subset | Brier Score ($\downarrow$) | Log-Loss ($\downarrow$) | ROC-AUC ($\uparrow$) | Test Accuracy ($\uparrow$) |
+| :--- | :--- | :---: | :---: | :---: | :---: |
+| **XGBoost** | **All Features (16)** | **0.199** | **0.581** | **0.757** | **70.1%** |
+| **Lasso Logistic** | **All Features (16)** | 0.202 | 0.590 | 0.751 | **70.1%** |
+| **Ridge Logistic** | **All Features (16)** | 0.203 | 0.592 | 0.748 | 67.9% |
+| **KNN ($k=61$)** | **All Features (16)** | 0.210 | 0.606 | 0.734 | **70.1%** |
+| **XGBoost** | Offense Only (7) | 0.222 | 0.635 | 0.682 | 63.8% |
+| **Ridge Logistic** | Offense Only (7) | 0.223 | 0.637 | 0.688 | 64.9% |
+| **Lasso Logistic** | Offense Only (7) | 0.223 | 0.638 | 0.686 | 64.2% |
+| **KNN ($k=101$)** | Offense Only (7) | 0.223 | 0.638 | 0.686 | 63.8% |
+| **Ridge Logistic** | Defense Only (8) | 0.243 | 0.678 | 0.622 | 56.7% |
+| **Lasso Logistic** | Defense Only (8) | 0.244 | 0.681 | 0.620 | 57.1% |
+| **XGBoost** | Defense Only (8) | 0.246 | 0.685 | 0.620 | 59.7% |
+| **KNN ($k=101$)** | Defense Only (8) | 0.247 | 0.687 | 0.595 | 56.7% |
+
+* **Takeaway 1:** Every **Offense-Only** model (63.8%–64.9% accuracy) outperforms every **Defense-Only** model (56.7%–59.7% accuracy, near the 0.250 Brier coin-flip baseline).
+* **Takeaway 2:** Combining offensive stats, defensive stats, and tournament seeds (`diff_seed`) lifts accuracy to **70.1%**, with **XGBoost** achieving the best overall probability calibration (**0.199 Brier score**, **0.757 ROC-AUC**).
 
 ---
 
 ## 6. How to Reproduce Everything (One-Click or Terminal)
 
-Pre-built `cleaned_data/team_profiles.rds` and `cleaned_data/matchups.rds` are already tracked in this repository so the entire EDA and modeling pipeline runs immediately without needing a Kaggle API login. *(If raw Kaggle CSVs are placed in `kaggle_data/`, the pipeline automatically rebuilds `cleaned_data/*.rds` from scratch first.)*
+Pre-built `cleaned_data/team_profiles.rds` and `cleaned_data/matchups.rds` are tracked in this repository so the entire EDA, modeling, slide deck, and written report reproduce immediately without requiring a Kaggle API login. *(If raw Kaggle CSVs are placed in `kaggle_data/` or the Kaggle CLI is configured, `run_all.R` automatically rebuilds `cleaned_data/*.rds` from scratch first.)*
 
 ### Option A: One-Click in RStudio
 1. Open `DSCI 445 Project.Rproj` in RStudio.
 2. Open **`run_all.R`** in the editor pane and click **Source** (top-right of the editor).
 
-### Option B: Copy-Paste Terminal Commands
-Run the following commands in your terminal from the repository root:
+### Option B: Single Terminal Command (Fresh Clone Test)
+Run the following command in your terminal to clone the repository into a temporary directory and execute the entire pipeline end-to-end:
 
 ```bash
-# 1. Clone the repository and enter the project folder
-git clone https://github.com/dsci445-csu/project-3.git
-cd project-3
-
-# 2. Install required R packages (if not already installed) and run the full pipeline
-Rscript -e '
-pkgs <- c("tidyverse", "tidymodels", "glmnet", "kknn", "xgboost", "ggthemes", "pROC")
-missing <- pkgs[!pkgs %in% rownames(installed.packages())]
-if (length(missing) > 0) install.packages(missing, repos = "https://cloud.r-project.org")
-'
-Rscript run_all.R
+rm -rf /tmp/test_repro && git clone https://github.com/dsci445-csu/project-3.git /tmp/test_repro && cd /tmp/test_repro && Rscript run_all.R
 ```
 
 ### What `run_all.R` Executes
-1. **Package Check:** Verifies and loads `tidyverse`, `tidymodels`, `glmnet`, `kknn`, `xgboost`, and `ggthemes`.
-2. **Data Ingestion (`R/1_preparedata.R`):** Rebuilds `cleaned_data/team_profiles.rds` and `cleaned_data/matchups.rds` if `kaggle_data/` CSVs are present, or loads the tracked `.rds` files directly.
-3. **Exploratory Data Analysis (`R/eda.R`):** Generates all four EDA diagnostic plots (`01` through `04`) in `outputs/eda/`.
-4. **Model Training & Evaluation:** Runs `R/lasso_model.R`, `R/ridge_model.R`, `R/knn_model.R`, and `R/xgboost_model.R` in isolated environments (preventing variable masking across scripts), printing test metrics and saving ROC curves and feature importance plots to `outputs/`.
+1. **Package Verification:** Automatically checks and installs any missing R dependencies (`tidyverse`, `tidymodels`, `glmnet`, `xgboost`, `kknn`, `pROC`, `ggthemes`, `knitr`, `rmarkdown`).
+2. **Data Ingestion & Aggregation (`R/1_preparedata.R`):** Pulls raw CSVs via the Kaggle CLI if configured (or reads `kaggle_data/`), builds `cleaned_data/team_profiles.rds` and `cleaned_data/matchups.rds`, or falls back cleanly to the tracked `.rds` files.
+3. **Exploratory Data Analysis (`R/eda.R`):** Regenerates all four EDA diagnostic plots (`1` through `4`) in `outputs/eda/`.
+4. **Model Training & Evaluation:** Executes `R/lasso_model.R`, `R/ridge_model.R`, `R/knn_model.R`, and `R/xgboost_model.R` inside isolated environments (`new.env()`), saving ROC curves, CV tuning plots, and feature importance charts to `outputs/`.
+5. **Deliverable Rendering:** Knits `Presentation.Rmd` into `Presentation.html` and `Paper.Rmd` into `Paper.pdf` in the repository root.
+~~~~[cite: 1, 2, 5, 10, 11, 12]
